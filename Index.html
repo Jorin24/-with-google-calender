@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef1f6; --panel:#fff; --ink:#101828; --mute:#667085; --line:#dde2ea; --field:#f7f8fb;
+    --accent:#2b3a67; --on-accent:#fff; --danger:#d92d3a;
+    --j:#f5b301; --y:#3b4cca; --b:#14a38b; --h:#8a94a6; --r:#e5484d;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#0d111b; --panel:#161c2a; --ink:#eef1f7; --mute:#97a1b5; --line:#262e41; --field:#1d2434;
+      --accent:#8ea2ff; --on-accent:#0d111b; --danger:#ff6b76; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.55 'Noto Sans KR',system-ui,'Malgun Gothic',sans-serif}
+  main{max-width:560px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:26px;font-weight:900;letter-spacing:-.02em;margin:0 0 14px}
+  h2{font-size:16px;font-weight:700;margin:0 0 14px}
+  .strip{display:grid;grid-template-columns:repeat(4,1fr);border-radius:14px;overflow:hidden;margin-bottom:20px}
+  .strip div{padding:14px 0 12px;text-align:center;color:#fff;font-weight:900;font-size:22px;line-height:1.1}
+  .strip small{display:block;font-weight:500;font-size:11px;opacity:.85;margin-top:4px}
+  .strip .j{background:var(--j);color:#3a2a00}.strip .y{background:var(--y)}.strip .b{background:var(--b)}.strip .h{background:var(--h)}
+  section{background:var(--panel);border-radius:16px;padding:20px;margin-bottom:16px;border:1px solid var(--line)}
+  label,.lbl{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-bottom:6px}
+  input[type=text],input[type=date],select{width:100%;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;
+    background:var(--field);color:var(--ink);font:inherit;margin-bottom:14px}
+  input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
+  .seg{display:flex;height:44px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--field)}
+  .seg button{width:56px;border:0;background:none;color:var(--mute);font:700 16px inherit;cursor:pointer}
+  .seg button.on{background:var(--accent);color:var(--on-accent)}
+  .hint{font-size:12px;color:var(--mute);margin:-8px 0 14px}
+  .opts label{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:14px;margin:0 0 8px;cursor:pointer}
+  .opts input{width:18px;height:18px;accent-color:var(--accent)}
+  .actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:16px}
+  button.btn{height:46px;border-radius:12px;font:700 15px inherit;cursor:pointer;border:1px solid var(--line);background:none;color:var(--ink)}
+  button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  button:disabled{opacity:.55;cursor:wait}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:500;color:var(--mute);font-size:12px}
+  td.n{font-weight:900;font-size:17px;color:var(--r);white-space:nowrap}
+  .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .tags span{font-size:11px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--mute)}
+  .warn{background:#fff4d6;color:#6b4a00;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+  .item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+  .item:last-child{border-bottom:0}
+  .item b{display:block}.item small{color:var(--mute);font-size:12px}
+  .del{border:1px solid var(--line);background:none;color:var(--danger);border-radius:9px;height:34px;padding:0 12px;font:700 13px inherit;cursor:pointer}
+  .del.sure{background:var(--danger);color:#fff;border-color:var(--danger)}
+  .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .head h2{margin:0}
+  .link{background:none;border:0;color:var(--danger);font:500 13px inherit;cursor:pointer}
+  .empty{color:var(--mute);font-size:14px;padding:6px 0}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 18px;
+    border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;max-width:90vw;text-align:center}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #toast.err{background:var(--danger);color:#fff}
+  @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>주야비휴 캘린더</h1>
+  <div class="strip" aria-hidden="true">
+    <div class="j">주<small>낮 근무</small></div><div class="y">야<small>야간 근무</small></div>
+    <div class="b">비<small>비번</small></div><div class="h">휴<small>휴무</small></div>
+  </div>
+
+  <section>
+    <h2>일정 만들기</h2>
+    <label for="name">일정 이름</label>
+    <input type="text" id="name" value="주야비휴" maxlength="40" placeholder="예: 홍길동 근무">
+    <label for="cal">넣을 캘린더</label>
+    <select id="cal"></select>
+
+    <div class="row">
+      <div><label for="start">근무일</label><input type="date" id="start"></div>
+      <div><span class="lbl">그날은</span><div class="seg" id="seg"><button type="button" data-t="주" class="on">주</button><button type="button" data-t="야">야</button></div></div>
+    </div>
+    <label for="end">전역일</label>
+    <input type="date" id="end">
+    <div class="hint">비워두면 근무일이 속한 달 말일까지만 만들어요.</div>
+
+    <div class="opts">
+      <label><input type="checkbox" id="memo" checked>매월 1일에 대휴 메모 남기기</label>
+      <label><input type="checkbox" id="holiday" checked>공휴일도 일근 휴일에 포함</label>
+      <label><input type="checkbox" id="showOff" checked>비·휴도 일정으로 표시</label>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnPrev" type="button">대휴 미리보기</button>
+      <button class="btn primary" id="btnMake" type="button">일정 만들기</button>
+    </div>
+  </section>
+
+  <section id="prevBox" hidden>
+    <h2 id="prevTitle">대휴 미리보기</h2>
+    <div id="prevBody"></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>만든 일정</h2><button class="link" id="btnAll" type="button" hidden>전체 삭제</button></div>
+    <div id="list"><div class="empty">불러오는 중…</div></div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const call = (fn, ...a) => new Promise((ok, ng) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(ng)[fn](...a));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let type = '주', toastT;
+
+function toast(msg, err){
+  const t = $('toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = '', 3200);
+}
+const errMsg = e => (e && e.message ? e.message : String(e)).replace(/^Error:\s*/, '');
+
+function params(){
+  return {
+    name: $('name').value, calId: $('cal').value, start: $('start').value, end: $('end').value, type: type,
+    memo: $('memo').checked, holiday: $('holiday').checked, showOff: $('showOff').checked,
+  };
+}
+
+async function busy(btn, text, fn){
+  const old = btn.textContent; btn.disabled = true; btn.textContent = text;
+  try { await fn(); } catch(e){ toast(errMsg(e), true); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+
+document.querySelectorAll('#seg button').forEach(b => b.onclick = () => {
+  type = b.dataset.t;
+  document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b));
+});
+
+$('btnPrev').onclick = () => busy($('btnPrev'), '계산 중…', async () => {
+  const r = await call('preview', params());
+  $('prevTitle').textContent = `${r.start} ~ ${r.end} (${r.total}일)`;
+  $('prevBody').innerHTML = (r.warn ? `<div class="warn">${esc(r.warn)}</div>` : '') +
+    '<table><tr><th>월</th><th>일근 휴일</th><th>휴</th><th>대휴</th></tr>' +
+    r.months.map(m => `<tr><td>${m.key}</td><td>${m.off}일</td><td>${m.rest}일</td>` +
+      `<td style="font-weight:900;font-size:17px;color:var(--r)">${m.leave}일</td></tr>`).join('') +
+    '</table><div class="hint" style="margin:10px 0 0">대휴 = 일근 인원 휴일 − 주야비휴 휴 (기간 안의 날만 집계)</div>';
+  $('prevBox').hidden = false;
+});
+
+$('btnMake').onclick = () => busy($('btnMake'), '만드는 중… (잠시만요)', async () => {
+  const r = await call('createSchedule', params());
+  renderList(r.batches);
+  toast(`완료! 반복 일정 ${r.series}개${r.memos ? ', 대휴 메모 ' + r.memos + '개' : ''}를 만들었어요.`);
+});
+
+function renderList(items){
+  $('btnAll').hidden = !items.length;
+  $('list').innerHTML = items.length ? items.map(b => `
+    <div class="item" data-id="${b.id}">
+      <div><b>${esc(b.name)}</b><small>${b.start} ~ ${b.end} · ${esc(b.calName)} · 반복 ${b.series}개${b.memos ? ' · 메모 ' + b.memos + '개' : ''}</small></div>
+      <button class="del" type="button">삭제</button>
+    </div>`).join('') : '<div class="empty">아직 만든 일정이 없어요. 위에서 근무일과 전역일을 입력해 보세요.</div>';
+  document.querySelectorAll('.del').forEach(btn => btn.onclick = () => {
+    if (!btn.classList.contains('sure')) {
+      btn.classList.add('sure'); btn.textContent = '정말 삭제';
+      setTimeout(() => { btn.classList.remove('sure'); btn.textContent = '삭제'; }, 3000);
+      return;
+    }
+    busy(btn, '삭제 중…', async () => {
+      renderList(await call('deleteBatch', btn.closest('.item').dataset.id));
+      toast('삭제했어요.');
+    });
+  });
+}
+
+$('btnAll').onclick = function(){
+  if (this.dataset.sure) {
+    delete this.dataset.sure;
+    return busy(this, '삭제 중…', async () => { renderList(await call('deleteAll')); toast('모두 삭제했어요.'); });
+  }
+  this.dataset.sure = 1; this.textContent = '정말 전체 삭제?';
+  setTimeout(() => { delete this.dataset.sure; this.textContent = '전체 삭제'; }, 3000);
+};
+
+call('getInit').then(r => {
+  $('cal').innerHTML = r.cals.map(c => `<option value="${esc(c.id)}"${c.id === r.def ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  renderList(r.batches);
+}).catch(e => toast(errMsg(e), true));
+</script>
+</body>
+</html>
