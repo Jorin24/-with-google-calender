@@ -9,7 +9,7 @@
   :root{
     --bg:#eef1f6; --panel:#fff; --ink:#101828; --mute:#667085; --line:#dde2ea; --field:#f7f8fb;
     --accent:#2b3a67; --on-accent:#fff; --danger:#d92d3a;
-    --j:#f5b301; --y:#3b4cca; --b:#14a38b; --h:#8a94a6; --r:#e5484d;
+    --j:#f5b301; --y:#3b4cca; --b:#8e5bd0; --h:#8a94a6; --r:#e5484d;
   }
   @media (prefers-color-scheme:dark){
     :root{ --bg:#0d111b; --panel:#161c2a; --ink:#eef1f7; --mute:#97a1b5; --line:#262e41; --field:#1d2434;
@@ -36,8 +36,8 @@
   .hint{font-size:12px;color:var(--mute);margin:-8px 0 14px}
   .opts label{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:14px;margin:0 0 8px;cursor:pointer}
   .opts input{width:18px;height:18px;accent-color:var(--accent)}
-  .actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:16px}
-  button.btn{height:46px;border-radius:12px;font:700 15px inherit;cursor:pointer;border:1px solid var(--line);background:none;color:var(--ink)}
+  .actions{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-top:16px}
+  button.btn{height:46px;border-radius:12px;font:700 14px inherit;padding:0 4px;cursor:pointer;border:1px solid var(--line);background:none;color:var(--ink)}
   button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   button:disabled{opacity:.55;cursor:wait}
   table{width:100%;border-collapse:collapse;font-size:14px}
@@ -93,8 +93,10 @@
     </div>
     <div class="actions">
       <button class="btn" id="btnPrev" type="button">대휴 미리보기</button>
+      <button class="btn" id="btnMemo" type="button">대휴만 만들기</button>
       <button class="btn primary" id="btnMake" type="button">일정 만들기</button>
     </div>
+    <div class="hint" style="margin:10px 0 0">‘대휴만 만들기’는 주·야·비·휴 일정 없이 매월 1일 대휴 메모만 추가해요.</div>
   </section>
 
   <section id="prevBox" hidden>
@@ -118,7 +120,7 @@ let type = '주', toastT;
 
 function toast(msg, err){
   const t = $('toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
-  clearTimeout(toastT); toastT = setTimeout(() => t.className = '', 3200);
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = '', Math.max(3200, msg.length * 110));
 }
 const errMsg = e => (e && e.message ? e.message : String(e)).replace(/^Error:\s*/, '');
 
@@ -151,17 +153,31 @@ $('btnPrev').onclick = () => busy($('btnPrev'), '계산 중…', async () => {
   $('prevBox').hidden = false;
 });
 
-$('btnMake').onclick = () => busy($('btnMake'), '만드는 중… (잠시만요)', async () => {
-  const r = await call('createSchedule', params());
-  renderList(r.batches);
-  toast(`완료! 반복 일정 ${r.series}개${r.memos ? ', 대휴 메모 ' + r.memos + '개' : ''}를 만들었어요.`);
-});
+function make(btn, label, memoOnly){
+  const both = [$('btnMake'), $('btnMemo')];
+  both.forEach(x => x.disabled = true);
+  return busy(btn, label, async () => {
+    let r;
+    try { r = await call('createSchedule', Object.assign(params(), { memoOnly })); }
+    catch (e) {
+      try { renderList(await call('listBatches')); } catch (_) {}
+      if (/기간|입력|전역일|근무/.test(errMsg(e))) throw e;   // 입력 오류는 그대로 안내
+      throw new Error('중간에 끊겼어요. 아래 "만든 일정"에 ⚠ 미완성이 남아 있으면 삭제하고, 기간을 나눠 다시 시도해 주세요.');
+    }
+    renderList(r.batches);
+    if (!r.ok) return toast(r.message, true);
+    toast(memoOnly ? `완료! 대휴 메모 ${r.memos}개를 만들었어요.`
+      : `완료! 반복 일정 ${r.series}개${r.memos ? ', 대휴 메모 ' + r.memos + '개' : ''}를 만들었어요.`);
+  }).finally(() => both.forEach(x => x.disabled = false));
+}
+$('btnMake').onclick = () => make($('btnMake'), '만드는 중…', false);
+$('btnMemo').onclick = () => make($('btnMemo'), '만드는 중…', true);
 
 function renderList(items){
   $('btnAll').hidden = !items.length;
   $('list').innerHTML = items.length ? items.map(b => `
     <div class="item" data-id="${b.id}">
-      <div><b>${esc(b.name)}</b><small>${b.start} ~ ${b.end} · ${esc(b.calName)} · 반복 ${b.series}개${b.memos ? ' · 메모 ' + b.memos + '개' : ''}</small></div>
+      <div><b>${esc(b.name)}${b.done ? '' : ' <span style="color:var(--danger);font-size:12px">⚠ 미완성</span>'}</b><small>${b.start} ~ ${b.end} · ${esc(b.calName)} ${b.series ? ' · 반복 ' + b.series + '개' : ''}${b.memos ? ' · 메모 ' + b.memos + '개' : ''}</small></div>
       <button class="del" type="button">삭제</button>
     </div>`).join('') : '<div class="empty">아직 만든 일정이 없어요. 위에서 근무일과 전역일을 입력해 보세요.</div>';
   document.querySelectorAll('.del').forEach(btn => btn.onclick = () => {

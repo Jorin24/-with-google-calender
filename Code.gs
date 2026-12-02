@@ -11,7 +11,7 @@ const HOLIDAY_CAL = 'ko.south_korea#holiday@group.v.calendar.google.com';
 const COLOR = {
   '주': CalendarApp.EventColor.YELLOW,
   '야': CalendarApp.EventColor.BLUE,
-  '비': CalendarApp.EventColor.GREEN,
+  '비': CalendarApp.EventColor.MAUVE,
   '휴': CalendarApp.EventColor.GRAY,
   '대휴': CalendarApp.EventColor.RED,
 };
@@ -103,51 +103,76 @@ function preview(p) {
 }
 
 /* ---------- 생성 ---------- */
+// 만들 때마다 즉시 기록(save)한다 → 중간에 끊겨도 목록에 남아 삭제 가능.
+// 오류/시간초과가 나면 만들던 것을 전부 롤백(취소)하고 다시 시작하도록 안내한다.
+const TIME_LIMIT_MS = 4 * 60 * 1000;   // Apps Script 실행 한도(6분)보다 여유 있게
+
 function createSchedule(p) {
-  const pl = plan(p);
+  const t0 = Date.now();
+  const pl = plan(p);                    // 입력 오류는 여기서 먼저 걸러짐 (아직 아무것도 안 만듦)
   const name = (p.name || '주야비휴').trim().slice(0, 40);
   const cal = CalendarApp.getCalendarById(p.calId) || CalendarApp.getDefaultCalendar();
   const batch = {
     id: Utilities.getUuid().slice(0, 8), name: name,
     calId: cal.getId(), calName: cal.getName(),
     start: fmt(pl.start), end: fmt(pl.end),
-    series: [], memos: [], created: Date.now(),
+    series: [], memos: [], created: Date.now(), done: false,
   };
-  const save = () => PropertiesService.getUserProperties()
-    .setProperty('B_' + batch.id, JSON.stringify(batch));
+  const props = PropertiesService.getUserProperties();
+  const save = () => props.setProperty('B_' + batch.id, JSON.stringify(batch));
+  const guard = () => {
+    if (Date.now() - t0 > TIME_LIMIT_MS) throw new Error('시간 초과');
+  };
 
-  // 1) 주·야·비·휴 각각 4일 간격 반복 일정 (횟수를 정확히 계산해 전역일까지만)
-  SEQ.forEach((t, j) => {
-    if (!p.showOff && (t === '비' || t === '휴')) return;
-    const k = (j - pl.s0 + 4) % 4;               // 시작일로부터 첫 등장까지 일수
-    if (k >= pl.total) return;
-    const n = Math.floor((pl.total - 1 - k) / 4) + 1;
-    const rec = CalendarApp.newRecurrence().addDailyRule().interval(4).times(n);
-    const s = cal.createAllDayEventSeries(name + ' ' + t, addDays(pl.start, k), rec);
-    s.setColor(COLOR[t]);
-    batch.series.push(s.getId());
-    save();
-  });
+  save();   // 시작 전에 먼저 기록
 
-  // 2) 매월 1일 대휴 메모
-  if (p.memo) {
-    pl.months.forEach(m => {
-      const ym = m.key.split('-').map(Number);
-      const first = new Date(ym[0], ym[1] - 1, 1);
-      const body = '대휴 = 일근 인원 휴일(토·일' + (p.holiday ? '·공휴일' : '') + ') ' + m.off +
-        '일 - 주야비휴 휴 ' + m.rest + '일 = ' + (m.off - m.rest) + '일\n' +
-        (ym[0] === pl.start.getFullYear() && ym[1] === pl.start.getMonth() + 1
-          ? '(근무 시작일 이후만 집계)\n' : '') +
-        (m.hols.length ? '평일 공휴일: ' + m.hols.join(', ') + '\n' : '') +
-        (m.leave === 0 && m.off - m.rest < 0 ? '(음수는 0일로 표시)\n' : '');
-      const e = cal.createAllDayEvent(name + ' 대휴 ' + m.leave + '일', first, { description: body });
-      e.setColor(COLOR['대휴']);
-      batch.memos.push(e.getId());
+  try {
+    // 1) 주·야·비·휴 각각 4일 간격 반복 일정 (횟수를 계산해 전역일까지만)
+    SEQ.forEach((t, j) => {
+      if (p.memoOnly) return;            // '대휴만 만들기'면 근무 일정은 건너뜀
+      if (!p.showOff && (t === '비' || t === '휴')) return;
+      const k = (j - pl.s0 + 4) % 4;
+      if (k >= pl.total) return;
+      guard();
+      const n = Math.floor((pl.total - 1 - k) / 4) + 1;
+      const rec = CalendarApp.newRecurrence().addDailyRule().interval(4).times(n);
+      const s = cal.createAllDayEventSeries(name + ' ' + t, addDays(pl.start, k), rec);
+      batch.series.push(s.getId());
+      save();                            // 만들자마자 ID 저장
+      s.setColor(COLOR[t]);
     });
+
+    // 2) 매월 1일 대휴 메모
+    if (p.memo || p.memoOnly) {
+      pl.months.forEach(m => {
+        guard();
+        const ym = m.key.split('-').map(Number);
+        const first = new Date(ym[0], ym[1] - 1, 1);
+        const isStartMonth = ym[0] === pl.start.getFullYear() && ym[1] === pl.start.getMonth() + 1;
+        const body = '대휴 = 일근 인원 휴일(토·일' + (p.holiday ? '·공휴일' : '') + ') ' + m.off +
+          '일 - 주야비휴 휴 ' + m.rest + '일 = ' + (m.off - m.rest) + '일\n' +
+          (isStartMonth ? '(근무 시작일 이후만 집계)\n' : '') +
+          (m.hols.length ? '평일 공휴일: ' + m.hols.join(', ') + '\n' : '') +
+          (m.off - m.rest < 0 ? '(음수는 0일로 표시)\n' : '');
+        const e = cal.createAllDayEvent(name + ' 대휴 ' + m.leave + '일', first, { description: body });
+        batch.memos.push(e.getId());
+        save();                          // 만들자마자 ID 저장
+        e.setColor(COLOR['대휴']);
+      });
+    }
+
+    batch.done = true;
     save();
+  } catch (err) {
+    removeBatch_(batch.id);              // 롤백: 만들던 일정 전부 취소
+    return {
+      ok: false,
+      message: '일정을 만들다가 ' + (err.message === '시간 초과' ? '시간이 너무 오래 걸려' : '오류가 나서') +
+        ' 만들던 일정을 모두 취소했어요. 기간을 나눠서(예: 1~2년씩) 다시 시도해 주세요.',
+      batches: listBatches(),
+    };
   }
-  save();
-  return { series: batch.series.length, memos: batch.memos.length, batches: listBatches() };
+  return { ok: true, series: batch.series.length, memos: batch.memos.length, batches: listBatches() };
 }
 
 /* ---------- 목록 / 삭제 ---------- */
@@ -158,7 +183,7 @@ function listBatches() {
     .sort((a, b) => b.created - a.created)
     .map(b => ({
       id: b.id, name: b.name, calName: b.calName, start: b.start, end: b.end,
-      series: b.series.length, memos: b.memos.length,
+      series: b.series.length, memos: b.memos.length, done: b.done !== false,
     }));
 }
 
