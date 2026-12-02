@@ -145,7 +145,7 @@ $('btnPrev').onclick = () => busy($('btnPrev'), '계산 중…', async () => {
   $('prevTitle').textContent = `${r.start} ~ ${r.end} (${r.total}일)`;
   $('prevBody').innerHTML = (r.warn ? `<div class="warn">${esc(r.warn)}</div>` : '') +
     '<table><tr><th>월</th><th>일근 휴일</th><th>휴</th><th>대휴</th></tr>' +
-    r.months.map(m => `<tr><td>${m.key}</td><td>${m.off}일</td><td>${m.rest}일</td>` +
+    r.months.map(m => `<tr><td>${m.key}<div class="tags">${(m.hols||[]).map(x => `<span>${esc(x)}</span>`).join('')}</div></td><td>${m.off}일</td><td>${m.rest}일</td>` +
       `<td style="font-weight:900;font-size:17px;color:var(--r)">${m.leave}일</td></tr>`).join('') +
     '</table><div class="hint" style="margin:10px 0 0">대휴 = 일근 인원 휴일 − 주야비휴 휴 (기간 안의 날만 집계)</div>';
   $('prevBox').hidden = false;

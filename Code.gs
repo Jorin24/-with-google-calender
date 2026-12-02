@@ -36,12 +36,21 @@ function getInit() {
 }
 
 /* ---------- 계산 (생성 없이 결과만) ---------- */
+// 구글 '대한민국 공휴일' 캘린더에는 국군의 날·어버이날 같은 기념일도 섞여 있어서 걸러낸다.
+const OBSERVANCE = /국군의 ?날|식목일|어버이날|스승의 ?날|제헌절|Armed Forces|Arbor|Parents|Teachers|Constitution/i;
+function isPublicHoliday_(e) {
+  const desc = e.getDescription() || '';
+  if (/공휴일|Public holiday/i.test(desc)) return true;
+  if (/기념일|Observance/i.test(desc)) return false;
+  return !OBSERVANCE.test(e.getTitle());
+}
+
 function holidaySet(start, end) {
   const set = {};
   try {
     const c = CalendarApp.getCalendarById(HOLIDAY_CAL) || CalendarApp.subscribeToCalendar(HOLIDAY_CAL);
     c.getEvents(start, addDays(end, 1)).forEach(e => {
-      if (e.isAllDayEvent()) set[fmt(e.getAllDayStartDate())] = 1;
+      if (e.isAllDayEvent() && isPublicHoliday_(e)) set[fmt(e.getAllDayStartDate())] = e.getTitle();
     });
     return { set: set, ok: true };
   } catch (err) {
@@ -67,11 +76,13 @@ function plan(p) {
     const d = addDays(start, i);
     const t = SEQ[(s0 + i) % 4];
     const key = fmt(d, 'yyyy-MM');
-    const m = months[key] = months[key] || { key: key, work: 0, rest: 0, off: 0 };
+    const m = months[key] = months[key] || { key: key, work: 0, rest: 0, off: 0, hols: [] };
     if (t === '주' || t === '야') m.work++;
     if (t === '휴') m.rest++;
     const dow = d.getDay();
-    if (dow === 0 || dow === 6 || hol.set[fmt(d)]) m.off++;
+    const hn = hol.set[fmt(d)];
+    if (dow === 0 || dow === 6 || hn) m.off++;
+    if (hn && dow > 0 && dow < 6) m.hols.push((d.getMonth() + 1) + '/' + d.getDate() + '(' + DOW[dow] + ') ' + hn);
   }
   Object.keys(months).forEach(k => {
     months[k].leave = Math.max(0, months[k].off - months[k].rest);
@@ -87,7 +98,7 @@ function preview(p) {
   const pl = plan(p);
   return {
     start: fmt(pl.start), end: fmt(pl.end), total: pl.total, warn: pl.warn,
-    months: pl.months.map(m => ({ key: m.key, work: m.work, rest: m.rest, off: m.off, leave: m.leave })),
+    months: pl.months.map(m => ({ key: m.key, work: m.work, rest: m.rest, off: m.off, leave: m.leave, hols: m.hols })),
   };
 }
 
@@ -127,6 +138,7 @@ function createSchedule(p) {
         '일 - 주야비휴 휴 ' + m.rest + '일 = ' + (m.off - m.rest) + '일\n' +
         (ym[0] === pl.start.getFullYear() && ym[1] === pl.start.getMonth() + 1
           ? '(근무 시작일 이후만 집계)\n' : '') +
+        (m.hols.length ? '평일 공휴일: ' + m.hols.join(', ') + '\n' : '') +
         (m.leave === 0 && m.off - m.rest < 0 ? '(음수는 0일로 표시)\n' : '');
       const e = cal.createAllDayEvent(name + ' 대휴 ' + m.leave + '일', first, { description: body });
       e.setColor(COLOR['대휴']);
